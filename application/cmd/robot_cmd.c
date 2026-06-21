@@ -94,14 +94,8 @@ static void CalcOffsetAngle()
     static float yaw_zero_angle = 0.0f;
     float angle, offset;
 
-    if (!gimbal_fetch_data.yaw_motor_feedback_valid)
-    {
-        if (!yaw_zero_inited)
-            chassis_cmd_send.offset_angle = 0.0f;
-        return;
-    }
-
-    angle = (float)gimbal_fetch_data.yaw_motor_single_round_angle;
+    // Use the power-on gimbal IMU yaw as the chassis forward zero direction.
+    angle = gimbal_fetch_data.gimbal_imu_data.YawTotalAngle;
     if (!yaw_zero_inited)
     {
         yaw_zero_angle = angle;
@@ -109,9 +103,9 @@ static void CalcOffsetAngle()
     }
 
     offset = angle - yaw_zero_angle;
-    if (offset > 180.0f)
+    while (offset > 180.0f)
         offset -= 360.0f;
-    else if (offset < -180.0f)
+    while (offset < -180.0f)
         offset += 360.0f;
 
     chassis_cmd_send.offset_angle = offset;
