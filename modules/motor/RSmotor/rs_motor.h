@@ -35,8 +35,8 @@ typedef struct
 {
     uint8_t id;
     float last_position;
-    float position; // rad
-    float velocity; // rad/s
+    float position; // deg
+    float velocity; // deg/s
     float torque;
     float temperature;
 

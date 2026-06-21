@@ -137,6 +137,7 @@ modules/motor/DJImotor/dji_motor.c \
 modules/motor/HTmotor/HT04.c \
 modules/motor/LKmotor/LK9025.c \
 modules/motor/DMmotor/dmmotor.c \
+modules/motor/JZmotor/jz_motor.c \
 modules/motor/RSmotor/rs_motor.c \
 modules/motor/step_motor/step_motor.c \
 modules/motor/servo_motor/servo_motor.c \
@@ -144,6 +145,7 @@ modules/motor/motor_task.c \
 modules/motor/power_control.c \
 modules/oled/oled.c \
 modules/referee/crc_ref.c \
+modules/referee/imageRoad.c \
 modules/referee/rm_referee.c \
 modules/referee/referee_UI.c \
 modules/referee/referee_task.c \
@@ -260,6 +262,7 @@ C_INCLUDES =  \
 -Imodules/motor/step_motor \
 -Imodules/motor/servo_motor \
 -Imodules/motor/DMmotor \
+-Imodules/motor/JZmotor \
 -Imodules/motor/RSmotor \
 -Imodules/motor \
 -Imodules/oled \

@@ -44,6 +44,10 @@ typedef struct
         int16_t rocker_r1; // 右竖直
         int16_t wheel;     //滚轮
         uint8_t mode_sw;  //水平开关
+        uint8_t pause;
+        uint8_t fn_l;
+        uint8_t fn_r;
+        uint8_t trigger;
     } rc;
     struct
     {
@@ -62,5 +66,6 @@ typedef struct
 
 ImageRoad_RC_t *ImageRoadTaskInit(UART_HandleTypeDef *imageRoad_usart_handle);
 void Get_Imageroadcontrol(ImageRoad_RC_t* RC_ctrl);
+uint8_t ImageRoadIsOnline(void);
 
 #endif

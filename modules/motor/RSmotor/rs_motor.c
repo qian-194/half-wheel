@@ -13,6 +13,7 @@
 #include "bsp_dwt.h"
 #include "bsp_log.h"
 #include "cmsis_os.h"
+#include "math.h"
 #include "string.h"
 #include "user_lib.h"
 #include "daemon.h"
@@ -63,9 +64,15 @@ static void DecodeRSMotor(CANInstance *motor_can)
     // 瑙ｆ瀽瑙掑害 (Byte1-2)
     tmp = (uint16_t)((rxbuff[1] << 8) | rxbuff[2]);
     measure->position = uint_to_float(tmp, RS_P_MIN, RS_P_MAX, 16);
+    measure->position = fmodf(measure->position * RAD_2_DEGREE + 360.0f, 360.0f);
+    if (measure->position < 0)
+        measure->position += 360.0f;
+    if (measure->position >= 360.0f)
+        measure->position = 0.0f;
+
     // 瑙ｆ瀽閫熷害 (Byte3 鍜?Byte4[7-4])
     tmp = (uint16_t)((rxbuff[3] << 4) | (rxbuff[4] >> 4));
-    measure->velocity = uint_to_float(tmp, RS_V_MIN, RS_V_MAX, 12);
+    measure->velocity = uint_to_float(tmp, RS_V_MIN, RS_V_MAX, 12) * RAD_2_DEGREE;
 
     // 瑙ｆ瀽鎵煩 (Byte4[3-0] 鍜?Byte5)
     tmp = (uint16_t)(((rxbuff[4] & 0x0F) << 8) | rxbuff[5]);
@@ -192,30 +199,6 @@ void RSMotorOuterLoop(RSMotorInstance *motor, Closeloop_Type_e type)
     motor->motor_settings.outer_loop_type = type;
 }
 
-static void RSMotorPIDReset(PIDInstance *pid)
-{
-    pid->Measure = 0.0f;
-    pid->Last_Measure = 0.0f;
-    pid->Err = 0.0f;
-    pid->Err1 = 0.0f;
-    pid->Err2 = 0.0f;
-    pid->Last_Err = 0.0f;
-    pid->Last_Last_Err = 0.0f;
-    pid->Last_ITerm = 0.0f;
-    pid->Pout = 0.0f;
-    pid->Iout = 0.0f;
-    pid->Dout = 0.0f;
-    pid->ITerm = 0.0f;
-    pid->Output = 0.0f;
-    pid->Output_raw = 0.0f;
-    pid->Last_Output = 0.0f;
-    pid->Last_Dout = 0.0f;
-    pid->Ref = 0.0f;
-    pid->Last_Ref = 0.0f;
-    pid->ERRORHandler.ERRORCount = 0;
-    pid->ERRORHandler.ERRORType = PID_ERROR_NONE;
-}
-
 void RSMotorTask(void const *argument)
 {
     float set, pid_measure, pid_ref;
@@ -246,7 +229,7 @@ void RSMotorTask(void const *argument)
                 pid_ref += *motor->motor_controller.speed_feedforward_ptr;
 
             if (setting->speed_feedback_source == OTHER_FEED)
-                pid_measure = *motor->motor_controller.other_speed_feedback_ptr;
+                pid_measure = *motor->motor_controller.other_speed_feedback_ptr * RAD_2_DEGREE;
             else
                 pid_measure = measure->velocity;  
             // measure鍗曚綅鏄?掳/ s
@@ -270,9 +253,9 @@ void RSMotorTask(void const *argument)
 
         if (motor->stop_flag == MOTOR_STOP)
         {
-            RSMotorPIDReset(&motor->motor_controller.angle_PID);
-            RSMotorPIDReset(&motor->motor_controller.speed_PID);
-            RSMotorPIDReset(&motor->motor_controller.current_PID);
+            PIDReset(&motor->motor_controller.angle_PID);
+            PIDReset(&motor->motor_controller.speed_PID);
+            PIDReset(&motor->motor_controller.current_PID);
 
             set = 0.0f;
         }

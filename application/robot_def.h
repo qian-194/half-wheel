@@ -96,6 +96,12 @@ typedef enum
     GIMBAL_GYRO_MODE,      // 云台陀螺仪反馈模式,反馈值为陀螺仪pitch,total_yaw_angle,底盘可以为小陀螺和跟随模式
 } gimbal_mode_e;
 
+typedef enum
+{
+    VISION_OFF = 0,
+    VISION_ON,
+} vision_mode_e;
+
 // 发射模式设置
 typedef enum
 {
@@ -201,6 +207,7 @@ typedef struct
 {
     attitude_t gimbal_imu_data;
     uint16_t yaw_motor_single_round_angle;
+    uint8_t yaw_motor_feedback_valid;
 } Gimbal_Upload_Data_s;
 
 typedef struct

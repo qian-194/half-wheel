@@ -31,7 +31,8 @@ static Subscriber_t *chassis_feed_sub; // 底盘反馈信息订阅者
 static Chassis_Ctrl_Cmd_s chassis_cmd_send;      // 发送给底盘应用的信息,包括控制信息和UI绘制相关
 static Chassis_Upload_Data_s chassis_fetch_data; // 从底盘应用接收的反馈信息信息,底盘功率枪口热量与底盘运动状态等
 
-static ImageRoad_RC_t imageRoad_data; // 图传遥控器数据
+static RC_ctrl_t *rc_data; // 遥控器数据,初始化时返回
+static ImageRoad_RC_t *imageRoad_rc; // 图传遥控器数据
 static Vision_Recv_s *vision_recv_data; // 视觉接收数据指针,初始化时返回
 static Vision_Send_s vision_send_data;  // 视觉发送数据
 
@@ -52,7 +53,8 @@ BMI088Instance *bmi088_test; // 云台IMU
 BMI088_Data_t bmi088_data;
 void RobotCMDInit()
 {
-    imageRoad_data = ImageRoad_RC_Init(&huart1); // 图传遥控器数据初始化,获取数据指针赋值
+    rc_data = RemoteControlInit(&huart3);        // 遥控器数据初始化,获取数据指针赋值
+    imageRoad_rc = ImageRoadTaskInit(&huart1);   // 图传遥控器数据初始化,获取数据指针赋值
     // vision_recv_data = VisionInit(&huart1); // 视觉通信串口
 
     gimbal_cmd_pub = PubRegister("gimbal_cmd", sizeof(Gimbal_Ctrl_Cmd_s));
@@ -88,24 +90,31 @@ void RobotCMDInit()
  */
 static void CalcOffsetAngle()
 {
-    // 别名angle提高可读性,不然太长了不好看,虽然基本不会动这个函数
-    static float angle;
-    angle = gimbal_fetch_data.yaw_motor_single_round_angle; // 从云台获取的当前yaw电机单圈角度
-#if YAW_ECD_GREATER_THAN_4096                               // 如果大于180度
-    if (angle > YAW_ALIGN_ANGLE && angle <= 180.0f + YAW_ALIGN_ANGLE)
-        chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE;
-    else if (angle > 180.0f + YAW_ALIGN_ANGLE)
-        chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE - 360.0f;
-    else
-        chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE;
-#else // 小于180度
-    if (angle > YAW_ALIGN_ANGLE)
-        chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE;
-    else if (angle <= YAW_ALIGN_ANGLE && angle >= YAW_ALIGN_ANGLE - 180.0f)
-        chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE;
-    else
-        chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE + 360.0f;
-#endif
+    static uint8_t yaw_zero_inited = 0;
+    static float yaw_zero_angle = 0.0f;
+    float angle, offset;
+
+    if (!gimbal_fetch_data.yaw_motor_feedback_valid)
+    {
+        if (!yaw_zero_inited)
+            chassis_cmd_send.offset_angle = 0.0f;
+        return;
+    }
+
+    angle = (float)gimbal_fetch_data.yaw_motor_single_round_angle;
+    if (!yaw_zero_inited)
+    {
+        yaw_zero_angle = angle;
+        yaw_zero_inited = 1;
+    }
+
+    offset = angle - yaw_zero_angle;
+    if (offset > 180.0f)
+        offset -= 360.0f;
+    else if (offset < -180.0f)
+        offset += 360.0f;
+
+    chassis_cmd_send.offset_angle = offset;
 }
 uint8_t imageRC_Scan(uint8_t mode)
 {
@@ -153,8 +162,8 @@ static void RemoteControlSet()
         gimbal_cmd_send.gimbal_mode = GIMBAL_ZERO_FORCE;
         chassis_cmd_send.chassis_mode = CHASSIS_FOLLOW_GIMBAL_YAW;
         gimbal_cmd_send.PASSHOLE_mode = PASSING;
-        imageRoad_data.rc.rocker_l1 = chassis_cmd_send.vx * 0.001f;
-        imageRoad_data.rc.rocker_l_ = chassis_cmd_send.vy * 0.001f;
+        chassis_cmd_send.vx = 8.0f * (float)imageRoad_rc[TEMP].rc.rocker_l1;
+        chassis_cmd_send.vy = 8.0f * (float)imageRoad_rc[TEMP].rc.rocker_l_;
     }
     // 水平开关最最右是抬头模式,底盘受控制
     if (imageRoad_rc[TEMP].rc.mode_sw == 2)
@@ -163,14 +172,18 @@ static void RemoteControlSet()
         if (image_gyro_toggle)
         {
             chassis_cmd_send.chassis_mode = CHASSIS_ROTATE;
-            gimbal_cmd_send.gimbal_mode = GIMBAL_FREE_MODE;
+            gimbal_cmd_send.pitch = 0.001f * (float)imageRoad_rc[TEMP].rc.rocker_r1;
+            gimbal_cmd_send.yaw = 0.001f * (float)imageRoad_rc[TEMP].rc.rocker_r_;
         }
         else
         {
             chassis_cmd_send.chassis_mode = CHASSIS_FOLLOW_GIMBAL_YAW;
+            chassis_cmd_send.vx = 8.0f * (float)imageRoad_rc[TEMP].rc.rocker_l1;
+            chassis_cmd_send.vy = 8.0f * (float)imageRoad_rc[TEMP].rc.rocker_l_;
+            gimbal_cmd_send.pitch = 0.001f * (float)imageRoad_rc[TEMP].rc.rocker_r1;
+            gimbal_cmd_send.yaw = 0.001f * (float)imageRoad_rc[TEMP].rc.rocker_r_;
         }
         gimbal_cmd_send.PASSHOLE_mode = RISING;
-        
     }
     
 }

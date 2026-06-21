@@ -74,6 +74,8 @@ DMMotorInstance *DMMotorInit(Motor_Init_Config_s *config)
     PIDInit(&motor->angle_PID, &config->controller_param_init_config.angle_PID);
     motor->other_angle_feedback_ptr = config->controller_param_init_config.other_angle_feedback_ptr;
     motor->other_speed_feedback_ptr = config->controller_param_init_config.other_speed_feedback_ptr;
+    motor->speed_feedforward_ptr = config->controller_param_init_config.speed_feedforward_ptr;
+    motor->current_feedforward_ptr = config->controller_param_init_config.current_feedforward_ptr;
 
     config->can_init_config.can_module_callback = DMMotorDecode;
     config->can_init_config.id = motor;
@@ -116,34 +118,65 @@ void DMMotorOuterLoop(DMMotorInstance *motor, Closeloop_Type_e type)
 }
 
 
-//@Todo: 目前只实现了力控，更多位控PID等请自行添加
 void DMMotorTask(void const *argument)
 {
-    float  pid_ref, set;
+    float pid_ref, pid_measure, set;
     DMMotorInstance *motor = (DMMotorInstance *)argument;
-   //DM_Motor_Measure_s *measure = &motor->measure;
+    DM_Motor_Measure_s *measure = &motor->measure;
     Motor_Control_Setting_s *setting = &motor->motor_settings;
-    //CANInstance *motor_can = motor->motor_can_instace;
-    //uint16_t tmp;
     DMMotor_Send_s motor_send_mailbox;
     while (1)
     {
         pid_ref = motor->pid_ref;
-        
-        set = pid_ref;
         if (setting->motor_reverse_flag == MOTOR_DIRECTION_REVERSE)
-            set *= -1;
-       
+            pid_ref *= -1;
+
+        if ((setting->close_loop_type & (ANGLE_LOOP | SPEED_LOOP)) && setting->outer_loop_type == ANGLE_LOOP)
+        {
+            if (setting->angle_feedback_source == OTHER_FEED && motor->other_angle_feedback_ptr != NULL)
+                pid_measure = *motor->other_angle_feedback_ptr;
+            else
+                pid_measure = measure->position * RAD_2_DEGREE;
+            pid_ref = PIDCalculate(&motor->angle_PID, pid_measure, pid_ref);
+        }
+
+        if ((setting->close_loop_type & SPEED_LOOP) && setting->outer_loop_type & (ANGLE_LOOP | SPEED_LOOP))
+        {
+            if ((setting->feedforward_flag & SPEED_FEEDFORWARD) && motor->speed_feedforward_ptr != NULL)
+                pid_ref += *motor->speed_feedforward_ptr;
+
+            if (setting->speed_feedback_source == OTHER_FEED && motor->other_speed_feedback_ptr != NULL)
+                pid_measure = *motor->other_speed_feedback_ptr * RAD_2_DEGREE;
+            else
+                pid_measure = measure->velocity * RAD_2_DEGREE;
+            pid_ref = PIDCalculate(&motor->speed_PID, pid_measure, pid_ref);
+        }
+
+        if ((setting->feedforward_flag & CURRENT_FEEDFORWARD) && motor->current_feedforward_ptr != NULL)
+            pid_ref += *motor->current_feedforward_ptr;
+        if (setting->close_loop_type & CURRENT_LOOP)
+            pid_ref = PIDCalculate(&motor->current_PID, measure->torque, pid_ref);
+
+        if (setting->feedback_reverse_flag == FEEDBACK_DIRECTION_REVERSE)
+            pid_ref *= -1;
+
+        set = pid_ref;
         LIMIT_MIN_MAX(set, DM_T_MIN, DM_T_MAX);
         motor_send_mailbox.position_des = float_to_uint(0, DM_P_MIN, DM_P_MAX, 16);
         motor_send_mailbox.velocity_des = float_to_uint(0, DM_V_MIN, DM_V_MAX, 12);
-        motor_send_mailbox.torque_des = float_to_uint(pid_ref, DM_T_MIN, DM_T_MAX, 12);
+        motor_send_mailbox.torque_des = float_to_uint(set, DM_T_MIN, DM_T_MAX, 12);
         motor_send_mailbox.Kp = 0;
         motor_send_mailbox.Kd = 0;
         if(motor->stop_flag == MOTOR_ENALBED)
             DMMotorSetMode(DM_CMD_MOTOR_MODE,motor);
         else if(motor->stop_flag == MOTOR_STOP)
+        {
+            PIDReset(&motor->angle_PID);
+            PIDReset(&motor->speed_PID);
+            PIDReset(&motor->current_PID);
+            motor_send_mailbox.torque_des = float_to_uint(0.0f, DM_T_MIN, DM_T_MAX, 12);
             DMMotorSetMode(DM_CMD_RESET_MODE,motor);
+        }
 
         motor->motor_can_instance->tx_buff[0] = (uint8_t)(motor_send_mailbox.position_des >> 8);
         motor->motor_can_instance->tx_buff[1] = (uint8_t)(motor_send_mailbox.position_des);

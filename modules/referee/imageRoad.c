@@ -113,6 +113,10 @@ static void remoteParse()
     imageRoad_rc[TEMP].rc.wheel = (int16_t)(imageRoad_info.wheel) - RC_CH_VALUE_OFFSET;
     RectifyRCjoystick();
     imageRoad_rc[TEMP].rc.mode_sw =(uint8_t)(imageRoad_info.mode_sw);
+    imageRoad_rc[TEMP].rc.pause =(uint8_t)(imageRoad_info.pause);
+    imageRoad_rc[TEMP].rc.fn_l =(uint8_t)(imageRoad_info.fn_1);
+    imageRoad_rc[TEMP].rc.fn_r =(uint8_t)(imageRoad_info.fn_2);
+    imageRoad_rc[TEMP].rc.trigger =(uint8_t)(imageRoad_info.trigger);
     imageRoad_rc[TEMP].mouse.press_l=(uint8_t)(imageRoad_info.mouse_left);
     imageRoad_rc[TEMP].mouse.press_r=(uint8_t)(imageRoad_info.mouse_right);
     imageRoad_rc[TEMP].mouse.x=(int16_t)(imageRoad_info.mouse_x);
@@ -154,4 +158,9 @@ ImageRoad_RC_t *ImageRoadTaskInit(UART_HandleTypeDef *imageRoad_usart_handle)
 void Get_Imageroadcontrol(ImageRoad_RC_t* RC_ctrl)
 {
     memcpy(RC_ctrl,imageRoad_rc,2*sizeof(ImageRoad_RC_t));
+}
+
+uint8_t ImageRoadIsOnline(void)
+{
+    return DaemonIsOnline(imageRoad_daemon);
 }
