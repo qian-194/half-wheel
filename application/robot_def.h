@@ -85,7 +85,7 @@ typedef enum
     CHASSIS_ZERO_FORCE = 0,    // 电流零输入
     CHASSIS_ROTATE,            // 小陀螺模式
     CHASSIS_NO_FOLLOW,         // 不跟随，允许全向平移
-    CHASSIS_FOLLOW_GIMBAL_YAW, // 跟随模式，底盘叠加角度环控制
+    CHASSIS_FOLLOW_GIMBAL_YAW, // 跟随模式，底盘叠加角度环控制 
 } chassis_mode_e;
 
 // 云台模式设置
@@ -116,6 +116,11 @@ typedef enum
 
 typedef enum
 {
+    PASSING = 0,
+    RISING,
+} PASSHOLE_mode_e;
+typedef enum
+{
     LOAD_STOP = 0,  // 停止发射
     LOAD_REVERSE,   // 反转
     LOAD_1_BULLET,  // 单发
@@ -143,10 +148,7 @@ typedef struct
     float wz;           // 旋转速度
     float offset_angle; // 底盘和归中位置的夹角
     chassis_mode_e chassis_mode;
-    int chassis_speed_buff;
-    // UI部分
-    //  ...
-
+    //基础功能只发送这四个
 } Chassis_Ctrl_Cmd_s;
 
 // cmd发布的云台控制数据,由gimbal订阅
@@ -157,6 +159,7 @@ typedef struct
     float chassis_rotate_wz;
 
     gimbal_mode_e gimbal_mode;
+    PASSHOLE_mode_e PASSHOLE_mode; // 过孔模式,目前仅作为图传模式的一个参数,后续可以考虑独立成一个控制量
 } Gimbal_Ctrl_Cmd_s;
 
 // cmd发布的发射控制数据,由shoot订阅

@@ -14,5 +14,6 @@
         "dji_motor.h": "c",
         "bsp_log.h": "c"
     },
-    "cortex-debug.openocdPath": "C:\\OpenOCD-20251211-0.12.0\\bin\\openocd.EXE"
+    "cortex-debug.openocdPath": "C:\\OpenOCD-20251211-0.12.0\\bin\\openocd.EXE",
+    "C_Cpp.errorSquiggles": "disabled"
 }

@@ -9,7 +9,6 @@
  *
  */
 referee_info_t *UITaskInit(UART_HandleTypeDef *referee_usart_handle, Referee_Interactive_info_t *UI_data);
-
 /**
  * @brief 在referee task之前调用,添加在freertos.c中
  * 

@@ -9,6 +9,7 @@
 #include "general_def.h"
 #include "dji_motor.h"
 #include "bmi088.h"
+#include "imageRoad.h"
 // bsp
 #include "bsp_dwt.h"
 #include "bsp_log.h"
@@ -30,7 +31,7 @@ static Subscriber_t *chassis_feed_sub; // 底盘反馈信息订阅者
 static Chassis_Ctrl_Cmd_s chassis_cmd_send;      // 发送给底盘应用的信息,包括控制信息和UI绘制相关
 static Chassis_Upload_Data_s chassis_fetch_data; // 从底盘应用接收的反馈信息信息,底盘功率枪口热量与底盘运动状态等
 
-static RC_ctrl_t *rc_data;              // 遥控器数据,初始化时返回
+static ImageRoad_RC_t imageRoad_data; // 图传遥控器数据
 static Vision_Recv_s *vision_recv_data; // 视觉接收数据指针,初始化时返回
 static Vision_Send_s vision_send_data;  // 视觉发送数据
 
@@ -45,54 +46,14 @@ static Shoot_Ctrl_Cmd_s shoot_cmd_send;      // 传递给发射的控制信息
 static Shoot_Upload_Data_s shoot_fetch_data; // 从发射获取的反馈信息
 
 static Robot_Status_e robot_state; // 机器人整体工作状态
+static uint8_t image_gyro_toggle;  // fn_l按一次进入小陀螺，再按一次退出
 
 BMI088Instance *bmi088_test; // 云台IMU
 BMI088_Data_t bmi088_data;
 void RobotCMDInit()
 {
-    // BMI088_Init_Config_s bmi088_config = {
-    //     .cali_mode = BMI088_CALIBRATE_ONLINE_MODE,
-    //     .work_mode = BMI088_BLOCK_TRIGGER_MODE,
-    //     .spi_acc_config = {
-    //         .spi_handle = &hspi1,
-    //         .GPIOx = GPIOA,
-    //         .cs_pin = GPIO_PIN_4,
-    //         .spi_work_mode = SPI_DMA_MODE,
-    //     },
-    //     .acc_int_config = {
-    //         .GPIOx = GPIOC,
-    //         .GPIO_Pin = GPIO_PIN_4,
-    //         .exti_mode = GPIO_EXTI_MODE_RISING,
-    //     },
-    //     .spi_gyro_config = {
-    //         .spi_handle = &hspi1,
-    //         .GPIOx = GPIOB,
-    //         .cs_pin = GPIO_PIN_0,
-    //         .spi_work_mode = SPI_DMA_MODE,
-    //     },
-    //     .gyro_int_config = {
-    //         .GPIO_Pin = GPIO_PIN_5,
-    //         .GPIOx = GPIOC,
-    //         .exti_mode = GPIO_EXTI_MODE_RISING,
-    //     },
-    //     .heat_pwm_config = {
-    //         .htim = &htim10,
-    //         .channel = TIM_CHANNEL_1,
-    //         .period = 1,
-    //     },
-    //     .heat_pid_config = {
-    //         .Kp = 0.5,
-    //         .Ki = 0,
-    //         .Kd = 0,
-    //         .DeadBand = 0.1,
-    //         .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
-    //         .IntegralLimit = 100,
-    //         .MaxOut = 100,
-    //     },
-    // };
-    //bmi088_test = BMI088Register(&bmi088_config);
-   rc_data = RemoteControlInit(&huart3);   // 修改为对应串口,注意如果是自研板dbus协议串口需选用添加了反相器的那个
-    vision_recv_data = VisionInit(&huart1); // 视觉通信串口
+    imageRoad_data = ImageRoad_RC_Init(&huart1); // 图传遥控器数据初始化,获取数据指针赋值
+    // vision_recv_data = VisionInit(&huart1); // 视觉通信串口
 
     gimbal_cmd_pub = PubRegister("gimbal_cmd", sizeof(Gimbal_Ctrl_Cmd_s));
     gimbal_feed_sub = SubRegister("gimbal_feed", sizeof(Gimbal_Upload_Data_s));
@@ -146,61 +107,72 @@ static void CalcOffsetAngle()
         chassis_cmd_send.offset_angle = angle - YAW_ALIGN_ANGLE + 360.0f;
 #endif
 }
+uint8_t imageRC_Scan(uint8_t mode)
+{
+    static uint8_t key_up = 1; // 按键按松开标志
+    if (mode)
+        key_up = 1; // 支持连按
+    if (key_up && (imageRoad_rc[TEMP].rc.pause || imageRoad_rc[TEMP].rc.trigger || imageRoad_rc[TEMP].rc.fn_l || imageRoad_rc[TEMP].rc.fn_r))
+    {
+        key_up = 0;
+        if (imageRoad_rc[TEMP].rc.pause)
+            return 1;
+        else if (imageRoad_rc[TEMP].rc.trigger)
+            return 2;
+        else if (imageRoad_rc[TEMP].rc.fn_l)
+            return 3;
+        else if (imageRoad_rc[TEMP].rc.fn_r)
+            return 4;
+    }
+    else if (!imageRoad_rc[TEMP].rc.pause && !imageRoad_rc[TEMP].rc.trigger && !imageRoad_rc[TEMP].rc.fn_l && !imageRoad_rc[TEMP].rc.fn_r)
+        key_up = 1;
+    return 0; // 无按键按下
+}
 
 /**
- * @brief 控制输入为遥控器(调试时)的模式和控制量设置
+ * @brief 控制输入为遥控器(调试时)的模式和控制量设置 现在是图传遥控器的控制结构
  *
  */
 static void RemoteControlSet()
 {
-    // 控制底盘和云台运行模式,云台待添加,云台是否始终使用IMU数据?
-    if (switch_is_down(rc_data[TEMP].rc.switch_right)) // 右侧开关状态[下],底盘跟随云台
+    if (imageRC_Scan(0) == 3)
     {
-        chassis_cmd_send.chassis_mode = CHASSIS_ROTATE;
-        gimbal_cmd_send.gimbal_mode = GIMBAL_GYRO_MODE;
+        image_gyro_toggle = !image_gyro_toggle;
     }
-    else if (switch_is_mid(rc_data[TEMP].rc.switch_right)) // 右侧开关状态[中],底盘和云台分离,底盘保持不转动
+
+    if (imageRoad_rc[TEMP].rc.mode_sw == 0) //现在设定sw=0是急停的模式
     {
-        chassis_cmd_send.chassis_mode = CHASSIS_NO_FOLLOW;
+        gimbal_cmd_send.gimbal_mode = GIMBAL_ZERO_FORCE;
+        chassis_cmd_send.chassis_mode = CHASSIS_ZERO_FORCE;
+        gimbal_cmd_send.PASSHOLE_mode = PASSING;
+        return;
+    }
+    // 水平开关中间是不抬头但是底盘可控
+    if (imageRoad_rc[TEMP].rc.mode_sw == 1)
+    {
+        gimbal_cmd_send.gimbal_mode = GIMBAL_ZERO_FORCE;
+        chassis_cmd_send.chassis_mode = CHASSIS_FOLLOW_GIMBAL_YAW;
+        gimbal_cmd_send.PASSHOLE_mode = PASSING;
+        imageRoad_data.rc.rocker_l1 = chassis_cmd_send.vx * 0.001f;
+        imageRoad_data.rc.rocker_l_ = chassis_cmd_send.vy * 0.001f;
+    }
+    // 水平开关最最右是抬头模式,底盘受控制
+    if (imageRoad_rc[TEMP].rc.mode_sw == 2)
+    {
         gimbal_cmd_send.gimbal_mode = GIMBAL_FREE_MODE;
+        if (image_gyro_toggle)
+        {
+            chassis_cmd_send.chassis_mode = CHASSIS_ROTATE;
+            gimbal_cmd_send.gimbal_mode = GIMBAL_FREE_MODE;
+        }
+        else
+        {
+            chassis_cmd_send.chassis_mode = CHASSIS_FOLLOW_GIMBAL_YAW;
+        }
+        gimbal_cmd_send.PASSHOLE_mode = RISING;
+        
     }
-
-    // 云台参数,确定云台控制数据
-    if (switch_is_mid(rc_data[TEMP].rc.switch_left)) // 左侧开关状态为[中],视觉模式
-    {
-        // 待添加,视觉会发来和目标的误差,同样将其转化为total angle的增量进行控制
-        // ...
-    }
-    // 左侧开关状态为[下],或视觉未识别到目标,纯遥控器拨杆控制
-    if (switch_is_down(rc_data[TEMP].rc.switch_left) || vision_recv_data->target_state == NO_TARGET)
-    { // 按照摇杆的输出大小进行角度增量,增益系数需调整
-        gimbal_cmd_send.yaw += 0.005f * (float)rc_data[TEMP].rc.rocker_l_;
-        gimbal_cmd_send.pitch += 0.001f * (float)rc_data[TEMP].rc.rocker_l1;
-    }
-    // 云台软件限位
-
-    // 底盘参数,目前没有加入小陀螺(调试似乎暂时没有必要),系数需要调整
-    chassis_cmd_send.vx = 10.0f * (float)rc_data[TEMP].rc.rocker_r_; // _水平方向
-    chassis_cmd_send.vy = 10.0f * (float)rc_data[TEMP].rc.rocker_r1; // 1数值方向
-
-    // 发射参数
-    if (switch_is_up(rc_data[TEMP].rc.switch_right)) // 右侧开关状态[上],弹舱打开
-        ;                                            // 弹舱舵机控制,待添加servo_motor模块,开启
-    else
-        ; // 弹舱舵机控制,待添加servo_motor模块,关闭
-
-    // 摩擦轮控制,拨轮向上打为负,向下为正
-    if (rc_data[TEMP].rc.dial < -100) // 向上超过100,打开摩擦轮
-        shoot_cmd_send.friction_mode = FRICTION_ON;
-    else
-        shoot_cmd_send.friction_mode = FRICTION_OFF;
-    // 拨弹控制,遥控器固定为一种拨弹模式,可自行选择
-    if (rc_data[TEMP].rc.dial < -500)
-        shoot_cmd_send.load_mode = LOAD_BURSTFIRE;
-    else
-        shoot_cmd_send.load_mode = LOAD_STOP;
-    // 射频控制,固定每秒1发,后续可以根据左侧拨轮的值大小切换射频,
-    shoot_cmd_send.shoot_rate = 8;
+    
 }
 
 /**
@@ -209,82 +181,7 @@ static void RemoteControlSet()
  */
 static void MouseKeySet()
 {
-    chassis_cmd_send.vx = rc_data[TEMP].key[KEY_PRESS].w * 300 - rc_data[TEMP].key[KEY_PRESS].s * 300; // 系数待测
-    chassis_cmd_send.vy = rc_data[TEMP].key[KEY_PRESS].s * 300 - rc_data[TEMP].key[KEY_PRESS].d * 300;
-
-    gimbal_cmd_send.yaw += (float)rc_data[TEMP].mouse.x / 660 * 10; // 系数待测
-    gimbal_cmd_send.pitch += (float)rc_data[TEMP].mouse.y / 660 * 10;
-
-    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_Z] % 3) // Z键设置弹速
-    {
-    case 0:
-        shoot_cmd_send.bullet_speed = 15;
-        break;
-    case 1:
-        shoot_cmd_send.bullet_speed = 18;
-        break;
-    default:
-        shoot_cmd_send.bullet_speed = 30;
-        break;
-    }
-    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_E] % 4) // E键设置发射模式
-    {
-    case 0:
-        shoot_cmd_send.load_mode = LOAD_STOP;
-        break;
-    case 1:
-        shoot_cmd_send.load_mode = LOAD_1_BULLET;
-        break;
-    case 2:
-        shoot_cmd_send.load_mode = LOAD_3_BULLET;
-        break;
-    default:
-        shoot_cmd_send.load_mode = LOAD_BURSTFIRE;
-        break;
-    }
-    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_R] % 2) // R键开关弹舱
-    {
-    case 0:
-        shoot_cmd_send.lid_mode = LID_OPEN;
-        break;
-    default:
-        shoot_cmd_send.lid_mode = LID_CLOSE;
-        break;
-    }
-    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_F] % 2) // F键开关摩擦轮
-    {
-    case 0:
-        shoot_cmd_send.friction_mode = FRICTION_OFF;
-        break;
-    default:
-        shoot_cmd_send.friction_mode = FRICTION_ON;
-        break;
-    }
-    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_C] % 4) // C键设置底盘速度
-    {
-    case 0:
-        chassis_cmd_send.chassis_speed_buff = 40;
-        break;
-    case 1:
-        chassis_cmd_send.chassis_speed_buff = 60;
-        break;
-    case 2:
-        chassis_cmd_send.chassis_speed_buff = 80;
-        break;
-    default:
-        chassis_cmd_send.chassis_speed_buff = 100;
-        break;
-    }
-    switch (rc_data[TEMP].key[KEY_PRESS].shift) // 待添加 按shift允许超功率 消耗缓冲能量
-    {
-    case 1:
-
-        break;
-
-    default:
-
-        break;
-    }
+    
 }
 
 /**

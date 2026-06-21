@@ -49,7 +49,7 @@ typedef struct
     float *current_feedforward_ptr;
     float pid_ref;
     Motor_Working_Type_e stop_flag;
-    CANInstance *motor_can_instace;
+    CANInstance *motor_can_instance;
     DaemonInstance* motor_daemon;
     uint32_t lost_cnt;
 }DMMotorInstance;

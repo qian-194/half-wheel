@@ -6,8 +6,10 @@
 #include "general_def.h"
 #include "bmi088.h"
 
+
 static attitude_t *gimba_IMU_data; // 云台IMU数据
 static DJIMotorInstance *yaw_motor, *pitch_motor;
+static JZMotorInstance *yaw_motor_JZ;
 
 static Publisher_t *gimbal_pub;                   // 云台应用消息发布者(云台反馈给cmd)
 static Subscriber_t *gimbal_sub;                  // cmd控制消息订阅者

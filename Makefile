@@ -130,12 +130,14 @@ modules/imu/BMI088driver.c \
 modules/imu/BMI088Middleware.c \
 modules/imu/ins_task.c \
 modules/ist8310/ist8310.c \
+modules/light_gate/light_gate.c \
 modules/master_machine/master_process.c \
 modules/master_machine/seasky_protocol.c \
 modules/motor/DJImotor/dji_motor.c \
 modules/motor/HTmotor/HT04.c \
 modules/motor/LKmotor/LK9025.c \
 modules/motor/DMmotor/dmmotor.c \
+modules/motor/RSmotor/rs_motor.c \
 modules/motor/step_motor/step_motor.c \
 modules/motor/servo_motor/servo_motor.c \
 modules/motor/motor_task.c \
@@ -250,6 +252,7 @@ C_INCLUDES =  \
 -Imodules/BMI088 \
 -Imodules/imu \
 -Imodules/ist8310 \
+-Imodules/light_gate \
 -Imodules/master_machine \
 -Imodules/motor/DJImotor \
 -Imodules/motor/LKmotor \
@@ -257,6 +260,7 @@ C_INCLUDES =  \
 -Imodules/motor/step_motor \
 -Imodules/motor/servo_motor \
 -Imodules/motor/DMmotor \
+-Imodules/motor/RSmotor \
 -Imodules/motor \
 -Imodules/oled \
 -Imodules/referee \

@@ -104,8 +104,13 @@ typedef enum
     GM6020,
     M3508,
     M2006,
+    LK7015,
     LK9025,
     HT04,
+    RS05,
+    DM4310P,
+    DM4310,
+    HO10010,
 } Motor_Type_e;
 
 /**
