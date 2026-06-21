@@ -142,7 +142,8 @@ void GimbalTask()
         break;
     }
     gimbal_feedback_data.gimbal_imu_data = *gimba_IMU_data;
-    gimbal_feedback_data.yaw_motor_single_round_angle = (uint16_t)yaw_motor->measure.angle_single_round;
+    gimbal_feedback_data.yaw_motor_single_round_angle = yaw_motor->measure.position;
+    gimbal_feedback_data.yaw_motor_feedback_valid = yaw_motor->feedback_received;
     
     // 推送消息
     PubPushMessage(gimbal_pub, (void *)&gimbal_feedback_data);

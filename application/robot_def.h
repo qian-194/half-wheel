@@ -206,7 +206,7 @@ typedef struct
 typedef struct
 {
     attitude_t gimbal_imu_data;
-    uint16_t yaw_motor_single_round_angle;
+    float yaw_motor_single_round_angle;
     uint8_t yaw_motor_feedback_valid;
 } Gimbal_Upload_Data_s;
 
