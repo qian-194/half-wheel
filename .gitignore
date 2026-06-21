@@ -1,54 +1,49 @@
-# Prerequisites
-*.d
-
-# Object files
+# ============== 构建和编译产物 ==============
+/build/
+build/
 *.o
-*.ko
-*.obj
-*.elf
-
-# Linker output
-*.ilk
-*.map
-*.exp
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Libraries
-*.la
-*.lo
-
-# Shared objects (inc. Windows DLLs)
-*.dll
+*.d
+*.a
 *.so
-*.so.*
 *.dylib
-
-# Executables
+*.dll
 *.exe
-*.out
-*.app
-*.i*86
-*.x86_64
+*.elf
+*.hex
+*.bin
+*.lst
+*.map
 
-# Debug files
-*.dSYM/
-*.su
-*.idb
-*.pdb
+# ============== IDE 和编辑器 ==============
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.user
+.DS_Store
+Thumbs.db
 
-# Kernel Module Compile Results
-*.mod*
-*.cmd
-.tmp_versions/
-modules.order
-Module.symvers
-Mkfile.old
-dkms.conf
-build
-./idea
-.vscode/.cortex-debug.peripherals.state.json
-.vscode/.cortex-debug.registers.state.json
+# ============== 调试文件 ==============
 *.jdebug*
+h723ozone.jdebug*
+*.dmp
+*.log
+
+# ============== 系统文件 ==============
+.settings/
+.classpath
+.project
+
+# ============== 不需要的目录 ==============
+.assets/
+.Doc/
+*.md~
+
+# ============== 忽略所有不明确的目录/文件，除了必要的源文件 ==============
+# 但保留 Makefile, .md, .c, .h 文件
+# 编译出的二进制文件夹
+obj/
+lib/
+bin/
+output/
